@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Statistics – Password Strength Checker</title>
+  <style>
+    :root { color-scheme: light dark; --accent: #2f6fde; --muted: #6b7280; --line: #d1d5db; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+           display: grid; place-items: start center; min-height: 100vh; padding: 3rem 1rem; }
+    main { width: 100%; max-width: 32rem; }
+    h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+    h2 { font-size: 1rem; margin: 1.5rem 0 .5rem; }
+    p.lead { color: var(--muted); margin: 0 0 1.5rem; }
+    a { color: var(--accent); }
+    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
+    .card { border: 1px solid var(--line); border-radius: .75rem; padding: .75rem; }
+    .num { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .cap { color: var(--muted); font-size: .85rem; }
+    table { width: 100%; border-collapse: collapse; }
+    td { padding: .35rem 0; border-bottom: 1px solid var(--line); }
+    td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+    .panel { margin-top: 1rem; padding: 1rem 1.25rem; border: 1px solid #dc2626; border-radius: .75rem; color: #dc2626; }
+    footer { margin-top: 2rem; font-size: .85rem; color: var(--muted); }
+    code { font-size: .85em; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Anonymous statistics</h1>
+  <p class="lead">Only length, score and label are stored. Never a password or its hash.</p>
+
+  {% if stats is none %}
+  <div class="panel" role="alert">Statistics are unavailable: the database is offline. Password checks still work.</div>
+  {% else %}
+  <div class="cards">
+    <div class="card"><div class="num">{{ stats.total }}</div><div class="cap">checks</div></div>
+    <div class="card"><div class="num">{{ stats.breached }}</div><div class="cap">found in breach list</div></div>
+    <div class="card"><div class="num">{{ stats.avg_length }}</div><div class="cap">average length</div></div>
+  </div>
+
+  <h2>By strength</h2>
+  <table>
+    {% for label in ["Very Weak", "Weak", "Fair", "Strong", "Very Strong"] %}
+    <tr><td>{{ label }}</td><td>{{ stats.by_label.get(label, 0) }}</td></tr>
+    {% endfor %}
+  </table>
+
+  <h2>Handled by</h2>
+  <table>
+    {% for server, count in stats.by_server %}
+    <tr><td><code>{{ server }}</code></td><td>{{ count }}</td></tr>
+    {% else %}
+    <tr><td>No checks yet</td><td></td></tr>
+    {% endfor %}
+  </table>
+  <p class="cap">Breach list: {{ stats.breach_list_size }} known leaked passwords (stored as SHA-256 hashes).</p>
+  {% endif %}
+
+  <footer><a href="/">&larr; Back to the checker</a><br>
+    Served by <code>{{ served_by }}</code> &middot; mode: <code>{{ deploy_mode }}</code></footer>
+</main>
+</body>
+</html>

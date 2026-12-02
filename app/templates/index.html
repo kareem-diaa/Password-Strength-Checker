@@ -27,13 +27,19 @@
     ul { margin: 1rem 0 0; padding-left: 1.25rem; }
     li + li { margin-top: .4rem; }
     .error { border-color: #dc2626; color: #dc2626; }
+    .breach { border-color: #dc2626; background: rgba(220,38,38,.08); }
+    .note { color: var(--muted); font-size: .9rem; margin: .75rem 0 0; }
+    nav { margin: 0 0 1.5rem; font-size: .9rem; }
+    nav a, footer a { color: var(--accent); }
     footer { margin-top: 2rem; font-size: .85rem; color: var(--muted); }
+    code { font-size: .85em; }
   </style>
 </head>
 <body>
 <main>
   <h1>Password Strength Checker</h1>
   <p class="lead">Checked on the server and never stored, logged, or shown back to you.</p>
+  <nav><a href="/stats">Anonymous statistics &rarr;</a></nav>
 
   <form method="post" action="/" autocomplete="off">
     <label for="password" hidden>Password</label>
@@ -45,6 +51,11 @@
 
   {% if error %}
   <div class="panel error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  {% if breached %}
+  <div class="panel breach" role="alert"><strong>Found in a breach list.</strong>
+    This exact password is among 10,000 passwords leaked in real data breaches.</div>
   {% endif %}
 
   {% if result %}
@@ -60,10 +71,17 @@
       {% for tip in result.suggestions %}<li>{{ tip }}</li>{% endfor %}
     </ul>
     {% endif %}
+    {% if breached is none %}
+    <p class="note">Breach-list check unavailable right now (database offline). Scoring still works.</p>
+    {% endif %}
+    {% if history_available is false %}
+    <p class="note">Anonymous statistics are offline right now; this check was not counted.</p>
+    {% endif %}
   </section>
   {% endif %}
 
-  <footer>Length matters most. No composition rules, following NIST SP 800-63B.</footer>
+  <footer>Length matters most. No composition rules, following NIST SP 800-63B.<br>
+    Served by <code>{{ served_by }}</code> &middot; mode: <code>{{ deploy_mode }}</code></footer>
 </main>
 </body>
 </html>
