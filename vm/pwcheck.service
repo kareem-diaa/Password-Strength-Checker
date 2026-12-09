@@ -1,0 +1,12 @@
+[Unit]
+Description=Password Strength Checker
+After=network.target postgresql.service
+
+[Service]
+User=anwar
+WorkingDirectory=/home/anwar/Password-Strength-Checker/app
+ExecStart=/home/anwar/Password-Strength-Checker/venv/bin/gunicorn --workers 2 --bind 127.0.0.1:5000 app:app
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
