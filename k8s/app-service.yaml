@@ -1,0 +1,17 @@
+# One stable name and virtual IP in front of all app Pods; load-balances across the READY ones.
+# NodePort opens a port on the node; on Windows + Docker driver reach it with: minikube service pwcheck -n <ns>
+# No fixed nodePort on purpose: the same file is reused in the Stage 4 namespace without a port clash.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pwcheck
+  labels:
+    app: pwcheck
+spec:
+  type: NodePort
+  selector:
+    app: pwcheck
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000

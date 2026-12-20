@@ -1,0 +1,6 @@
+# The project's own namespace: keeps our objects apart from the lab's mongo/webapp in "default".
+# Already created by hand with "kubectl create namespace pwcheck"; kept here so the setup is reproducible.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pwcheck

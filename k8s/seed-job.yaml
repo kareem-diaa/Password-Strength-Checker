@@ -1,0 +1,33 @@
+# Runs once to completion: creates the tables (schema.sql) and loads the 10k breached-password hashes.
+# Same image as the app (pwcheck:1.1): it already contains seed_breached.py, schema.sql and the data file.
+# Idempotent (IF NOT EXISTS / ON CONFLICT DO NOTHING). Jobs are immutable: to re-run, first
+#   kubectl delete job pwcheck-seed
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pwcheck-seed
+spec:
+  backoffLimit: 6                # retries if the DB is not reachable yet
+  template:
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      containers:
+        - name: seed
+          image: pwcheck:1.1
+          imagePullPolicy: IfNotPresent   # image exists only inside minikube; never pull from Docker Hub
+          command: ["python", "seed_breached.py", "data/10k-most-common.txt"]
+          envFrom:
+            - secretRef:
+                name: pwcheck-db-secret   # DB_NAME, DB_USER, DB_PASSWORD
+          env:
+            - name: DB_HOST
+              value: pwcheck-db           # Service name, resolved by cluster DNS
+            - name: DB_PORT
+              value: "5432"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000               # "appuser" from the Dockerfile
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
