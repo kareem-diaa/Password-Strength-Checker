@@ -1,0 +1,77 @@
+# Stage 3: PostgreSQL inside the cluster.
+# The Service name "pwcheck-db" is what the app uses as DB_HOST.
+# In Stage 4 this file is NOT applied; hybrid/db-service.yaml provides a Service with the same name
+# that points to the VM instead.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pwcheck-db
+  labels:
+    app: pwcheck-db
+spec:
+  # No "type" = ClusterIP: reachable only from inside the cluster, never from the laptop or the network.
+  selector:
+    app: pwcheck-db              # traffic goes to Pods with this label
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet                # for databases: stable name (pwcheck-postgres-0) + its own disk
+metadata:
+  name: pwcheck-postgres
+spec:
+  serviceName: pwcheck-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pwcheck-db
+  template:
+    metadata:
+      labels:
+        app: pwcheck-db
+    spec:
+      automountServiceAccountToken: false   # Postgres never talks to the Kubernetes API
+      containers:
+        - name: postgres
+          image: postgres:16
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5432
+          env:
+            # The postgres image creates this DB and user on first start (empty volume only).
+            # Values come from the Secret, never from this file.
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef: { name: pwcheck-db-secret, key: DB_NAME }
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef: { name: pwcheck-db-secret, key: DB_USER }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: pwcheck-db-secret, key: DB_PASSWORD }
+            # Sub-folder: a fresh volume root contains lost+found, which initdb rejects.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            # -h 127.0.0.1 = check over TCP. During first-time init the image runs a temporary
+            # server on the Unix socket only; a socket check would report "ready" too early.
+            exec:
+              command: ["sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits:   { cpu: 500m, memory: 512Mi }
+  volumeClaimTemplates:          # one PersistentVolumeClaim (disk) per replica; it outlives the Pod
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

@@ -1,0 +1,70 @@
+# Stage 3: the Flask/Gunicorn app (Stage 2 image). Kubernetes keeps exactly 2 copies running.
+# This file does NOT change in Stage 4. Only the Service "pwcheck-db" it connects to changes.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pwcheck
+  labels:
+    app: pwcheck
+spec:
+  replicas: 2                    # desired state; scale with: kubectl scale deployment pwcheck --replicas=4
+  selector:
+    matchLabels:
+      app: pwcheck               # the ReplicaSet counts Pods with this label
+  template:
+    metadata:
+      labels:
+        app: pwcheck             # must match the selector above and the Service selector
+    spec:
+      automountServiceAccountToken: false   # the app never calls the Kubernetes API: no token to steal
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault   # containerd's default syscall filter
+      containers:
+        - name: app
+          image: pwcheck:1.1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: pwcheck-db-secret    # injects DB_NAME, DB_USER, DB_PASSWORD
+          env:
+            - name: DB_HOST
+              value: pwcheck-db            # Service name, resolved by cluster DNS
+            - name: DB_PORT
+              value: "5432"
+            - name: DEPLOY_MODE
+              value: kubernetes            # shown in the page footer
+          livenessProbe:                   # fails 3x -> kubelet RESTARTS the container
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:                  # fails -> Pod is REMOVED from the Service (no restart)
+            httpGet: { path: /ready, port: 8000 }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 3              # /ready waits up to 2 s (connect_timeout) when the DB is down
+            failureThreshold: 6            # a DB blip under 30 s does not take the site offline;
+                                           # the app keeps scoring without the DB meanwhile
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits:   { cpu: 250m, memory: 192Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000                # "appuser" from the Dockerfile (verify: kubectl exec deploy/pwcheck -- id)
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true   # the container cannot modify its own files
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp              # Gunicorn's only write location (worker heartbeat files)
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
