@@ -104,3 +104,10 @@ Both original pods (`n6vmm`, `njgxw`) were replaced by `pwcheck-7f59769468-b7bnm
 * `hybrid/README.md` — Setup, rationale, and verification notes.
 
 ```
+
+## Measurements
+
+| Metric | Result | Notes |
+| --- | --- | --- |
+| DB TCP connect latency (pwcheck-db:5432) | Avg **38.92 ms** (samples: 112.51, 3.1, 4.16, 3.43, 71.41 ms) | Measured from app pod to external PostgreSQL 18 on WSL2 Ubuntu (172.24.202.16:5432) |
+| Pod recovery time (self-healing) | **6.56 s** | Time from deleting 1 of 2 replicas (pwcheck-7f59769468-q48rd) until rollout returned to 2/2 ready |
