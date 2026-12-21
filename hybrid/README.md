@@ -20,7 +20,7 @@ A selectorless Kubernetes `Service` (`pwcheck-db`, `ClusterIP`) paired with manu
 
 2. Create the database user and database:
 ```sql
-CREATE USER pwcheck WITH PASSWORD 'pwcheck';
+CREATE USER pwcheck WITH PASSWORD '<STRONG_PASSWORD>';
 CREATE DATABASE pwcheck OWNER pwcheck;
 
 ```
@@ -58,7 +58,7 @@ kubectl apply -n pwcheck-hybrid -f hybrid/db-service.yaml
 kubectl create secret generic pwcheck-db-secret -n pwcheck-hybrid `
   --from-literal=DB_NAME=pwcheck `
   --from-literal=DB_USER=pwcheck `
-  --from-literal=DB_PASSWORD=pwcheck
+  --from-literal=DB_PASSWORD=<STRONG_PASSWORD>
 kubectl apply -n pwcheck-hybrid -f k8s/app-deployment.yaml -f k8s/app-service.yaml
 kubectl rollout status deployment/pwcheck -n pwcheck-hybrid
 kubectl get pods,svc,endpoints -n pwcheck-hybrid
