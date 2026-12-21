@@ -9,11 +9,11 @@ minikube v1.39.0 (docker driver, Kubernetes v1.37.0, containerd); VMware Worksta
 
 | Measure | VM (Stage 1) | Containers (Stage 2) | Kubernetes (Stage 3) | Hybrid (Stage 4) |
 |---------|--------------|----------------------|----------------------|------------------|
-| Time to start the service | _TBD (boot → page)_ | **2.2 s** (`docker restart` → `/health` 200) | **8.9 s** (0 → 2 Ready replicas) | _TBD_ |
-| Disk space used | _TBD_ (old run: 9.5 GB VM disk) | App image **139 MB** + `postgres:16` 468 MB (uncompressed, Docker) | App image **50.3 MB** + `postgres:16` 166 MB (compressed, containerd) + DB data 65 MB on PVC | _TBD_ |
-| Memory used when idle | _TBD_ (old run: Gunicorn service 46.9 MB) | App **44.8 MiB** + DB 18.7 MiB ≈ **64 MiB** | App 2 × 44 Mi + DB 21 Mi = **109 Mi**; control plane **458 Mi**; whole node **1.25 GiB** | _TBD_ |
-| Behaviour when the app is stopped | _TBD_ (expected: Nginx 502 until `systemctl start`) | **Down** (`ERR_CONNECTION_REFUSED`) until someone runs `docker start` | **Self-heals**: replacement Pod Ready in 9 s, service keeps answering | _TBD_ |
-| Effort to run four copies | _TBD_ (3 more VMs or processes + load balancer config) | 3 more `docker run` with different ports, no built-in load balancing | **One command** (`kubectl scale --replicas=4`), Ready in 7 s, load-balanced by the Service | _TBD_ |
+| Time to start the service | _TBD (boot → page)_ | **2.2 s** (`docker restart` → `/health` 200) | **8.9 s** (0 → 2 Ready replicas) | **7.0 s** (0 ? 2 Ready replicas) |
+| Disk space used | _TBD_ (old run: 9.5 GB VM disk) | App image **139 MB** + `postgres:16` 468 MB (uncompressed, Docker) | App image **50.3 MB** + `postgres:16` 166 MB (compressed, containerd) + DB data 65 MB on PVC | App image **50.3 MB** (compressed, containerd) + external PostgreSQL 18 on WSL2 Ubuntu |
+| Memory used when idle | _TBD_ (old run: Gunicorn service 46.9 MB) | App **44.8 MiB** + DB 18.7 MiB ≈ **64 MiB** | App 2 × 44 Mi + DB 21 Mi = **109 Mi**; control plane **458 Mi**; whole node **1.25 GiB** | Minikube node **1.11 GiB** (1.108 GiB); DB external on WSL2 Ubuntu (`metrics-server` disabled) |
+| Behaviour when the app is stopped | _TBD_ (expected: Nginx 502 until `systemctl start`) | **Down** (`ERR_CONNECTION_REFUSED`) until someone runs `docker start` | **Self-heals**: replacement Pod Ready in 9 s, service keeps answering | **Self-heals**: replacement Pod Ready in **6.56 s** |
+| Effort to run four copies | _TBD_ (3 more VMs or processes + load balancer config) | 3 more `docker run` with different ports, no built-in load balancing | **One command** (`kubectl scale --replicas=4`), Ready in 7 s, load-balanced by the Service | **One command** (`kubectl scale --replicas=4`), Ready in **7.1 s** |
 
 Notes for the discussion:
 - Docker reports image sizes uncompressed, containerd (inside minikube) reports compressed sizes, so the same image shows 139 MB vs 50.3 MB. It is the same image.
@@ -43,3 +43,11 @@ Notes for the discussion:
 | 2026-12-20 | Kubernetes | Idle memory | 44 Mi + 44 Mi app, 21 Mi DB; kube-system 458 Mi; node 1.25 GiB | `kubectl top pods`; `kubectl top pods -n kube-system`; `docker stats --no-stream minikube` | Kareem |
 | 2026-12-20 | Kubernetes | App stopped | Replacement Ready in 9 s | `kubectl get pods -w` + `kubectl delete pod` | Kareem |
 | 2026-12-20 | Kubernetes | Four copies | 1 command, Ready in 7 s | `kubectl scale deployment pwcheck --replicas=4` | Kareem |
+
+
+| 2026-12-21 | Hybrid | Start | 7.0 s (0 ? 2 Ready) | `kubectl scale deploy pwcheck -n pwcheck-hybrid --replicas=0` then `2` | Mustafa |
+| 2026-12-21 | Hybrid | Disk | 50.3 MB app (compressed) + external WSL2 PostgreSQL 18 | `minikube image ls --format table` | Mustafa |
+| 2026-12-21 | Hybrid | Idle memory | Minikube node 1.11 GiB (metrics-server disabled) | `docker stats --no-stream minikube` | Mustafa |
+| 2026-12-21 | Hybrid | App stopped | Replacement Ready in 6.56 s | `kubectl delete pod` + `kubectl rollout status` | Mustafa |
+| 2026-12-21 | Hybrid | Four copies | 1 command, Ready in 7.1 s | `kubectl scale deploy pwcheck -n pwcheck-hybrid --replicas=4` | Mustafa |
+| 2026-12-21 | Hybrid | DB TCP connect | Avg 38.92 ms (112.51, 3.1, 4.16, 3.43, 71.41 ms) | Python socket connect to `pwcheck-db:5432` | Mustafa |

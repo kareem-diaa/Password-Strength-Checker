@@ -111,3 +111,9 @@ Both original pods (`n6vmm`, `njgxw`) were replaced by `pwcheck-7f59769468-b7bnm
 | --- | --- | --- |
 | DB TCP connect latency (pwcheck-db:5432) | Avg **38.92 ms** (samples: 112.51, 3.1, 4.16, 3.43, 71.41 ms) | Measured from app pod to external PostgreSQL 18 on WSL2 Ubuntu (172.24.202.16:5432) |
 | Pod recovery time (self-healing) | **6.56 s** | Time from deleting 1 of 2 replicas (pwcheck-7f59769468-q48rd) until rollout returned to 2/2 ready |
+
+| Start time (0 ? 2 Ready) | **7.0 s** (6.99 s) | `kubectl scale --replicas=0` ? `2` |
+| Disk space (app image) | **50.3 MB** | Compressed in containerd (`pwcheck:1.1`); DB external on WSL2 Ubuntu |
+| Idle memory (Minikube node) | **1.11 GiB** (1.108 GiB / 3.809 GiB) | `docker stats --no-stream minikube` (`metrics-server` not enabled) |
+| Scale to 4 replicas | **7.1 s** (7.12 s) | One command: `kubectl scale --replicas=4` |
+| Breached password list | **10,001 hashes** | Loaded via `k8s/seed-job.yaml` (`pwcheck-seed`) |
