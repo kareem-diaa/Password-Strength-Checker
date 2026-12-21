@@ -1,28 +1,106 @@
-# Stage 4 – Hybrid (Week 12)
+# Stage 4: Hybrid Architecture (Kubernetes + External PostgreSQL)
 
-**Owner:** Team Lead (coordination) + whole team
+## Overview
+This stage splits the **Password Strength Checker** into a hybrid deployment:
+- **Application tier (stateless):** Flask/Gunicorn app (`pwcheck:1.1`) running as a Kubernetes `Deployment` with 2 replicas in the `pwcheck-hybrid` namespace, exposed via the `pwcheck` `NodePort` Service (`80:31567/TCP`).
+- **Database tier (stateful):** PostgreSQL 18 running outside the cluster on Ubuntu (WSL2) at `172.24.202.16:5432`.
 
-## Design
+A selectorless Kubernetes `Service` (`pwcheck-db`, `ClusterIP`) paired with manual `Endpoints` points the cluster pods directly to `172.24.202.16:5432`, so `k8s/app-deployment.yaml` and `k8s/app-service.yaml` run unchanged from Stage 3.
 
-| Component | Runs on | Why |
-|-----------|---------|-----|
-| PostgreSQL | VM from Stage 1 | Stateful data on a dedicated, long-lived machine |
-| App image | Built in Stage 2 | Same artefact reused, no new code |
-| App | Deployment on the Stage 3 cluster | Replication, self-healing, scaling |
+## Placement Rationale
+- **Web application in Kubernetes:** The Flask/Gunicorn service is stateless. Running it in Kubernetes enables horizontal scaling (`replicas: 2`), readiness/liveness health checks, and automatic self-healing when pods are deleted or fail.
+- **PostgreSQL outside Kubernetes:** The database is stateful and benefits from persistent host storage, direct lifecycle control, and isolation from pod restarts. Any app pod can be destroyed and replaced without losing recorded password-check statistics.
 
-The app connects to the database using the **VM's IP address**.
+## PostgreSQL Setup (Ubuntu / WSL2)
+1. Start PostgreSQL and note the host IP (`172.24.202.16`):
+   ```bash
+   sudo service postgresql start && hostname -I
 
-> Agree this layout (or the accepted alternative: cluster inside the VM) with the TA in **Week 11**.
+```
 
-## Requirements
+2. Create the database user and database:
+```sql
+CREATE USER pwcheck WITH PASSWORD 'pwcheck';
+CREATE DATABASE pwcheck OWNER pwcheck;
 
-- [ ] Pods reach PostgreSQL on the VM (host-only network, `listen_addresses`, `pg_hba.conf`)
-- [ ] One diagram + a few sentences explaining placement
-- [ ] Data still present after all app Pods are deleted
+```
 
-## Connectivity test (do this early in Week 11)
 
+3. Configure external access in `/etc/postgresql/18/main/`:
+* `postgresql.conf`: `listen_addresses = '*'`
+* `pg_hba.conf`: `host all all 172.16.0.0/12 scram-sha-256`
+
+
+4. Restart PostgreSQL and confirm port `5432` is listening:
 ```bash
-kubectl run pgtest --rm -it --image=postgres:16 -- \
-  psql -h <VM_IP> -U pwcheck -d pwcheck -c "SELECT 1;"
+sudo service postgresql restart
+sudo ss -tlnp | grep 5432
+
+```
+
+
+> **Note on `ufw`:** On a dedicated Linux VM (`cloud-server-02`), `ufw` should be configured to allow TCP port `5432` only from the cluster subnet. Because this run uses WSL2, access restriction is handled through the subnet rule in `pg_hba.conf` (`172.16.0.0/12`).
+
+
+5. Import the schema:
+```bash
+psql "postgresql://pwcheck:pwcheck@127.0.0.1:5432/pwcheck" -f app/schema.sql
+
+```
+
+
+
+## Kubernetes Deployment (`pwcheck-hybrid`)
+
+```powershell
+kubectl create namespace pwcheck-hybrid
+kubectl apply -n pwcheck-hybrid -f hybrid/db-service.yaml
+kubectl create secret generic pwcheck-db-secret -n pwcheck-hybrid `
+  --from-literal=DB_NAME=pwcheck `
+  --from-literal=DB_USER=pwcheck `
+  --from-literal=DB_PASSWORD=pwcheck
+kubectl apply -n pwcheck-hybrid -f k8s/app-deployment.yaml -f k8s/app-service.yaml
+kubectl rollout status deployment/pwcheck -n pwcheck-hybrid
+kubectl get pods,svc,endpoints -n pwcheck-hybrid
+
+```
+
+Verify connectivity to the external database from inside the cluster:
+
+```powershell
+kubectl run pg-test --restart=Never --image=postgres:18-alpine -- psql "postgresql://pwcheck:pwcheck@pwcheck-db:5432/pwcheck" -c "SELECT 1;"
+kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/pg-test --timeout=30s; kubectl logs pg-test
+kubectl delete pod pg-test
+
+```
+
+Expose the web UI locally on Windows (Docker driver):
+
+```powershell
+minikube service pwcheck -n pwcheck-hybrid
+
+```
+
+Tunnel URL observed during testing: `http://127.0.0.1:58621` (mapped from `http://192.168.49.2:31567`).
+
+## Verification & Persistence Proof
+
+* **Before deletion:** `Anonymous statistics` (`/stats`) recorded `1` check (`Fair`, average length `10.0`), `Handled by: pwcheck-7f59769468-n6vmm`, footer `Served by pwcheck-7f59769468-njgxw · mode: kubernetes`.
+* **Pod deletion (self-healing):**
+```powershell
+kubectl delete pods -l app=pwcheck -n pwcheck-hybrid
+kubectl get pods -n pwcheck-hybrid
+
+```
+
+
+Both original pods (`n6vmm`, `njgxw`) were replaced by `pwcheck-7f59769468-b7bnm` and `pwcheck-7f59769468-rj9tt` (`1/1 Running`, `RESTARTS 0`, age `12s`).
+* **After deletion & refresh:** `/stats` retained the exact same data (`1` check, `Fair`, average length `10.0`, `Handled by: pwcheck-7f59769468-n6vmm`) while the footer updated to `Served by pwcheck-7f59769468-rj9tt · mode: kubernetes`.
+
+## Files
+
+* `hybrid/db-service.yaml` — Selectorless `pwcheck-db` Service and manual `Endpoints` pointing to `172.24.202.16:5432`.
+* `hybrid/hybrid-architecture.drawio` — Architecture diagram.
+* `hybrid/README.md` — Setup, rationale, and verification notes.
+
 ```
